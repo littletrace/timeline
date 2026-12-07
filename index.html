@@ -35,7 +35,7 @@
   .gap span { position: absolute; top: 44px; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--muted); background: var(--bg); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; box-shadow: var(--shadow); }
   .title { font-weight: 700; white-space: pre-line; }
-  .tag { display: inline-block; background: var(--tag); border-radius: 4px; padding: 1px 6px; margin-top: 6px; font-size: 12px; white-space: pre-line; }
+  .tag { display: inline-block; background: var(--tag); border-radius: 4px; padding: 1px 6px; margin-bottom: 6px; font-size: 12px; white-space: pre-line; }
   details { margin-top: 8px; font-size: 13px; }
   summary { cursor: pointer; color: var(--accent); white-space: pre-line; }
   details p { margin: 6px 0 0; color: var(--muted); white-space: pre-line; }
@@ -63,7 +63,7 @@
 </header>
 <main id="tl"></main>
 <script>
-// 데이터 원본: 이 시트의 탭 (A 연도 | B 왕력 | C 구절 | D 구절 본문 | E 내용)
+// 데이터 원본: 이 시트의 탭 (A 연도 | B 왕력 | C 구절1 | D 구절1 본문 | E 구절2 | F 구절2 본문 | G 내용)
 const SHEET_ID = '1Zm7x7zXGqF2m4vFOc4JiRz3wGOwcstmk_RwELgnhtIA';
 const TAB = new URLSearchParams(location.search).get('tab') || '구절연표';
 
@@ -84,9 +84,10 @@ const label = raw => raw.trim().replace(/\s*\n\s*/g, ' / ').replace(/BC\s*/gi, '
 
 function render(rows) {
   const items = rows.map((r, i) => {
-    const [yr, reign, ref, verse, body] = r.map(c => (c && (c.f ?? c.v) != null ? String(c.f ?? c.v).trim() : ''));
+    const [yr, reign, ref1, verse1, ref2, verse2, body] = r.map(c => (c && (c.f ?? c.v) != null ? String(c.f ?? c.v).trim() : ''));
     const p = parseYear(yr);
-    return p && { ...p, i, raw: yr, ref, verse, reign, body };
+    const refs = [[ref1, verse1], [ref2, verse2]].filter(([ref]) => ref);
+    return p && { ...p, i, raw: yr, refs, reign, body };
   }).filter(Boolean).sort((a, b) => a.key - b.key || a.i - b.i);
 
   const groups = [];
@@ -105,11 +106,14 @@ function render(rows) {
     const years = [...new Set(g.items.map(it => label(it.raw)))].join(' · ');
     html += `<div class="col"><div class="year">${esc(years)}</div><div class="dot"></div>`;
     for (const it of g.items) {
-      const title = it.body || it.reign || it.ref;
-      html += `<div class="card"><div class="title">${esc(title)}</div>`;
+      const title = it.body || it.reign || it.refs[0]?.[0] || '';
+      html += `<div class="card">`;
       if (it.body && it.reign) html += `<div class="tag">${esc(it.reign)}</div>`;
-      if (it.ref && it.verse) html += `<details><summary>${esc(it.ref)}</summary><p>${esc(it.verse)}</p></details>`;
-      else if (it.ref && title !== it.ref) html += `<div class="ref">${esc(it.ref)}</div>`;
+      html += `<div class="title">${esc(title)}</div>`;
+      for (const [ref, verse] of it.refs) {
+        if (verse) html += `<details><summary>${esc(ref)}</summary><p>${esc(verse)}</p></details>`;
+        else if (title !== ref) html += `<div class="ref">${esc(ref)}</div>`;
+      }
       html += `</div>`;
     }
     html += `</div>`;
