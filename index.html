@@ -63,7 +63,8 @@
 </header>
 <main id="tl"></main>
 <script>
-// 데이터 원본: 이 시트의 탭 (A 연도 | B 왕력 | C 구절1 | D 구절1 본문 | E 구절2 | F 구절2 본문 | G 내용)
+// 데이터 원본: 이 시트의 탭. 열 순서와 무관하게 1행 제목으로 찾는다:
+// 연도(필수) | 왕력 | 내용 | 구절N(참조) + 그 뒤 같은 이름 또는 '구절N 본문'(본문)
 const SHEET_ID = '1Zm7x7zXGqF2m4vFOc4JiRz3wGOwcstmk_RwELgnhtIA';
 const TAB = new URLSearchParams(location.search).get('tab') || '구절연표';
 
@@ -82,12 +83,18 @@ function parseYear(raw) {
 
 const label = raw => raw.trim().replace(/\s*\n\s*/g, ' / ').replace(/BC\s*/gi, 'BC ');
 
-function render(rows) {
+function render(cols, rows) {
+  const labels = cols.map(c => (c.label || '').trim());
+  const [iYear, iReign, iBody] = ['연도', '왕력', '내용'].map(n => labels.indexOf(n));
+  if (iYear < 0) return $('#status').textContent = "시트 1행에서 '연도' 열을 찾지 못했습니다";
+  const refCols = {}; // { 1: [참조열, 본문열], 2: [...] } — 숫자 키라 구절1, 구절2 순서 보장
+  labels.forEach((l, i) => { const m = l.match(/^구절\s*(\d+)/); if (m) (refCols[m[1]] ??= []).push(i); });
+  const cell = (r, i) => { const c = r[i]; return c && (c.f ?? c.v) != null ? String(c.f ?? c.v).trim() : ''; };
+
   const items = rows.map((r, i) => {
-    const [yr, reign, ref1, verse1, ref2, verse2, body] = r.map(c => (c && (c.f ?? c.v) != null ? String(c.f ?? c.v).trim() : ''));
-    const p = parseYear(yr);
-    const refs = [[ref1, verse1], [ref2, verse2]].filter(([ref]) => ref);
-    return p && { ...p, i, raw: yr, refs, reign, body };
+    const raw = cell(r, iYear), p = parseYear(raw);
+    const refs = Object.values(refCols).map(([a, b]) => [cell(r, a), cell(r, b)]).filter(([ref]) => ref);
+    return p && { ...p, i, raw, refs, reign: cell(r, iReign), body: cell(r, iBody) };
   }).filter(Boolean).sort((a, b) => a.key - b.key || a.i - b.i);
 
   const groups = [];
@@ -125,7 +132,7 @@ function render(rows) {
 
 // 시트 CSV는 CORS가 막혀 있어 gviz JSONP로 읽는다 (시트가 '링크 있는 사용자 보기' 공개여야 함)
 window.onSheet = res => res.status === 'ok'
-  ? render(res.table.rows.map(r => r.c))
+  ? render(res.table.cols, res.table.rows.map(r => r.c))
   : ($('#status').textContent = '시트 오류: ' + (res.errors?.[0]?.detailed_message || res.status));
 
 function load() {
